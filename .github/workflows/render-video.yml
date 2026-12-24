@@ -1,1 +1,57 @@
 
+name: Render The Second Light
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg python3-numpy python3-scipy espeak-ng
+          npm ci
+
+      - name: Install Chromium
+        run: |
+          npx --yes playwright@1.65.2 install --with-deps chromium
+          CHROME="$(find "$HOME/.cache/ms-playwright" -type f -name chrome -perm -u+x | head -n 1)"
+          test -n "$CHROME"
+          echo "CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
+
+      - name: Render video
+        run: |
+          mkdir -p out
+          node core/cli.mjs render macmave-3d-mystery \
+            --aspect 16:9 --fps 30 \
+            --out out/the-second-light.mp4
+
+      - name: Verify MP4
+        run: |
+          test -s out/the-second-light.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height \
+            -show_entries format=duration \
+            -of default=noprint_wrappers=1 out/the-second-light.mp4
+
+      - name: Upload video
+        uses: actions/upload-artifact@v4
+        with:
+          name: the-second-light-video
+          path: out/the-second-light.mp4
+          retention-days: 3
